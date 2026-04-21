@@ -3,10 +3,10 @@ import streamlit as st
 import plotly.express as px
 
 def show_pipeline_board(deals_df):
-    st.subheader("🔄 Pipeline Board")
+    st.subheader("Pipeline Board")
 
     if deals_df.empty:
-        st.warning("No deals found in HubSpot.")
+        st.warning("No deals found in the selected data source.")
         return
 
     # Key Metrics
@@ -17,7 +17,7 @@ def show_pipeline_board(deals_df):
     with col2:
         st.metric("Active Deals", len(deals_df))
     with col3:
-        won_deals = len(deals_df[deals_df["Stage"] == "Closed-Won"])
+        won_deals = len(deals_df[deals_df["Stage"] == "Closed-Won"]) if "Closed-Won" in deals_df["Stage"].values else 0
         st.metric("Closed Won", won_deals)
     with col4:
         win_rate = round((won_deals / len(deals_df)) * 100, 1) if len(deals_df) > 0 else 0

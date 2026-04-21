@@ -8,19 +8,21 @@ from email.header import decode_header
 import os
 import streamlit as st
 import random
+from dotenv import load_dotenv
+
+load_dotenv()
 
 # ========================= CONFIG =========================
 HUBSPOT_ACCESS_TOKEN = os.getenv("HUBSPOT_ACCESS_TOKEN")
-
 GMAIL_USER = os.getenv("GMAIL_USER", "")
 GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD", "")
 # =======================================================
 
 def fetch_real_data():
+    """Main function called by data_loader.py"""
     accounts_df = fetch_hubspot_accounts()
     deals_df = fetch_hubspot_deals(accounts_df)
     interactions_df = fetch_emails_and_calls(accounts_df)
-    
     revenue_ts = generate_dummy_revenue()
     
     return deals_df, accounts_df, interactions_df, revenue_ts
@@ -153,7 +155,8 @@ def fetch_hubspot_accounts():
                 "Industry": props.get("industry", "Unknown"),
                 "ARR": arr,
                 "Health": health,
-                "Engagement_Score": random.randint(60, 95)
+                "Engagement_Score": random.randint(60, 95),
+                "Domain": (props.get("domain") or "").lower().strip()   # Important for email mapping
             })
         
         return pd.DataFrame(accounts)
@@ -179,12 +182,12 @@ def _resolve_account_from_email(email_address: str, subject: str = "", body: str
 
     # 1. Domain Match (Highest Priority)
     domain = _extract_domain(email_address)
-    if domain:
-        match = accounts_df[accounts_df.get("domain", pd.Series(dtype="object")).str.lower() == domain]
+    if domain and "Domain" in accounts_df.columns:
+        match = accounts_df[accounts_df["Domain"].str.lower() == domain]
         if not match.empty:
             return match.iloc[0]["Account"]
         
-        match = accounts_df[accounts_df.get("domain", pd.Series(dtype="object")).str.contains(domain, case=False, na=False)]
+        match = accounts_df[accounts_df["Domain"].str.contains(domain, case=False, na=False)]
         if not match.empty:
             return match.iloc[0]["Account"]
 
@@ -212,6 +215,7 @@ def _resolve_account_from_email(email_address: str, subject: str = "", body: str
 
 # ====================== FETCH EMAILS + CALLS ======================
 def fetch_emails_and_calls(accounts_df: pd.DataFrame):
+    """This was the missing function causing the NameError"""
     interactions = []
 
     if GMAIL_USER and GMAIL_APP_PASSWORD:
@@ -228,18 +232,15 @@ def fetch_emails_and_calls(accounts_df: pd.DataFrame):
                 _, msg_data = mail.fetch(num, "(RFC822)")
                 msg = email.message_from_bytes(msg_data[0][1])
 
-                # Decode Subject
                 subject = decode_header(msg["Subject"])[0][0]
                 if isinstance(subject, bytes):
                     subject = subject.decode(errors="ignore")
 
-                # Extract Date
                 try:
                     date = email.utils.parsedate_to_datetime(msg["Date"]).strftime("%Y-%m-%d")
                 except:
                     date = datetime.now().strftime("%Y-%m-%d")
 
-                # Extract Body (for better keyword matching)
                 body = ""
                 if msg.is_multipart():
                     for part in msg.walk():
@@ -282,15 +283,13 @@ def fetch_emails_and_calls(accounts_df: pd.DataFrame):
                 except:
                     date = datetime.now().strftime("%Y-%m-%d")
 
-                body = ""  # No need for body in sent mail usually
-
                 interactions.append({
                     "Date": date,
                     "Type": "Email",
                     "Account": _resolve_account_from_email(
                         email_address=msg.get("To", ""),
                         subject=subject,
-                        body=body,
+                        body="",
                         accounts_df=accounts_df
                     ),
                     "Deal_ID": None,
@@ -304,7 +303,7 @@ def fetch_emails_and_calls(accounts_df: pd.DataFrame):
         except Exception as e:
             st.error(f"Email fetch failed: {e}")
 
-    # Placeholder Call Log
+    # Always add at least one placeholder call
     interactions.append({
         "Date": datetime.now().strftime("%Y-%m-%d"),
         "Type": "Call",

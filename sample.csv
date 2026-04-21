@@ -1,0 +1,4 @@
+Deal_ID	Account	Deal_Name	Stage	Value	Close_Date	Health
+DEAL-TEST01	Acme Corp	Q2 Enterprise Expansion	Proposal	245000	6/15/2026	?? At Risk
+DEAL-TEST02	Beta Dynamics	Annual Renewal	Closed-Won	98000	4/30/2026	?? Good
+DEAL-TEST03	Gamma Solutions	Pilot Implementation	Qualification	135000	7/10/2026	?? Good

@@ -1,6 +1,7 @@
 streamlit
 pandas
 plotly
-openai
+groq
 numpy
 python-dateutil
+python-dotenv

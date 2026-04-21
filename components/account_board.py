@@ -6,7 +6,7 @@ def show_account_board(accounts_df):
     st.subheader("🏢 Account Board")
 
     if accounts_df.empty:
-        st.warning("No account data available from HubSpot.")
+        st.warning("No account data available from the selected source.")
         return
 
     # Summary metrics

@@ -2,3 +2,6 @@
 __pycache__/
 *.pyc
 *.db
+
+data_sources/credentials.json
+*.json
