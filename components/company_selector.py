@@ -5,6 +5,8 @@ import plotly.express as px
 import plotly.graph_objects as go
 from datetime import datetime, timedelta
 from company_database import company_db
+from style_utils import create_kpi_card, apply_custom_chart_theme
+
 
 def show_company_selector():
     """Main company selection interface"""
@@ -61,20 +63,22 @@ def show_company_overview(company_summary):
     col1, col2, col3, col4, col5 = st.columns(5)
     
     with col1:
-        st.metric("Pipeline Value", f"${company_summary.get('pipeline_value', 0):,}")
+        create_kpi_card("Pipeline Value", f"${company_summary.get('pipeline_value', 0):,}", icon="💰")
     
     with col2:
-        st.metric("Active Deals", company_summary.get('active_deals', 0))
+        create_kpi_card("Active Deals", company_summary.get('active_deals', 0), icon="🤝", color="#F59E0B")
     
     with col3:
-        st.metric("Total Interactions", company_summary.get('total_interactions', 0))
+        create_kpi_card("Interactions", company_summary.get('total_interactions', 0), icon="📡", color="#8B5CF6")
     
     with col4:
-        st.metric("Total Meetings", company_summary.get('total_meetings', 0))
+        create_kpi_card("Meetings", company_summary.get('total_meetings', 0), icon="📅", color="#EC4899")
     
     with col5:
         health_score = company_summary.get('health_score', 0)
-        st.metric("Health Score", f"{health_score}/100")
+        health_color = "#10B981" if health_score > 70 else "#F59E0B" if health_score > 40 else "#EF4444"
+        create_kpi_card("Health Score", f"{health_score}/100", icon="🌡️", color=health_color)
+
 
     st.caption(f"Communications logged: {company_summary.get('total_communications', 0)}")
     
@@ -174,10 +178,12 @@ def show_company_deals(company_name):
     # Stage distribution
     st.subheader("Deal Pipeline")
     stage_counts = df_deals['Stage'].value_counts()
-    fig = px.bar(x=stage_counts.index, y=stage_counts.values, title="Deals by Stage")
+    fig = px.bar(x=stage_counts.index, y=stage_counts.values, template="plotly_white")
     fig.update_xaxes(title="Stage")
     fig.update_yaxes(title="Number of Deals")
+    fig = apply_custom_chart_theme(fig)
     st.plotly_chart(fig, use_container_width=True)
+
     
     # Deals table
     st.subheader("Deal Details")
@@ -230,10 +236,12 @@ def show_company_interactions(company_name):
         x='Date', 
         y='Type',
         color='Type',
-        title="Interaction Timeline",
-        hover_data=['Contact', 'Summary']
+        hover_data=['Contact', 'Summary'],
+        template="plotly_white"
     )
+    fig = apply_custom_chart_theme(fig)
     st.plotly_chart(fig, use_container_width=True)
+
     
     # Interactions table
     st.subheader("Interaction Details")
@@ -313,19 +321,122 @@ def show_company_meetings(company_name):
                     st.error("Unable to update notes for this meeting.")
 
 def show_company_contacts(company_name):
-    """Display all contacts for specific company"""
+    """Display consolidated contacts derived from multiple sources"""
     st.subheader(f"Contacts at {company_name}")
     
     company_data = company_db.get_company_data(company_name)
-    contacts = company_data.get('contacts', [])
+    contacts_list = []
+    seen_emails = set()
     
-    if not contacts:
+    # 1. Base contacts
+    base_contacts = company_data.get('contacts', [])
+    for c in base_contacts:
+        email = c.get('Email', '').lower()
+        if email and email not in seen_emails:
+            contacts_list.append({
+                "Name": c.get('Name', 'N/A'),
+                "Email / ID": email,
+                "Role / Position": c.get('Position', 'Lead Contact'),
+                "Source": "Company Data",
+                "Last Seen": "N/A"
+            })
+            seen_emails.add(email)
+            
+    # 2. Extract from Meetings
+    meetings = company_data.get('meetings', [])
+    for m in meetings:
+        attendees = m.get('customer_attendees', [])
+        meet_date = m.get('date', '')[:10]
+        for a in attendees:
+            email = a.get('email', '').lower()
+            if email and email not in seen_emails:
+                # Try to extract an ID from email if name is N/A
+                name = a.get('name', 'N/A')
+                if name == "N/A" and "@" in email:
+                    user_part = email.split("@")[0]
+                    if user_part.isdigit():
+                        name = f"User {user_part}"
+                
+                contacts_list.append({
+                    "Name": name,
+                    "Email / ID": email,
+                    "Role / Position": "Meeting Participant",
+                    "Source": "Meetings",
+                    "Last Seen": meet_date
+                })
+                seen_emails.add(email)
+            elif email in seen_emails:
+                # Update last seen if newer
+                for c in contacts_list:
+                    if c["Email / ID"] == email:
+                        if meet_date > c["Last Seen"]:
+                            c["Last Seen"] = meet_date
+
+    # 3. Extract from Interactions
+    interactions = company_data.get('interactions', [])
+    for i in interactions:
+        contact_id = i.get('Contact', '')
+        if contact_id and contact_id != 'N/A':
+            email = contact_id.lower() if '@' in contact_id else contact_id
+            int_date = i.get('Date', '')
+            if email not in seen_emails:
+                contacts_list.append({
+                    "Name": "Interaction Contact",
+                    "Email / ID": email,
+                    "Role / Position": "Field Contact",
+                    "Source": f"Interaction ({i.get('Type', 'Log')})",
+                    "Last Seen": int_date
+                })
+                seen_emails.add(email)
+
+    # 4. Extract from Communications (Email/Chat)
+    communications = company_data.get('communications', [])
+    for comm in communications:
+        comm_date = comm.get('timestamp', '')[:10]
+        attendees = comm.get('attendees', [])
+        for a in attendees:
+            # Handle both dict and string attendees safely
+            if isinstance(a, dict):
+                email = a.get('email', '').lower()
+                name = a.get('name', 'Comm Participant')
+            else:
+                email = str(a).lower()
+                name = "Comm Participant"
+                
+            if email and email not in seen_emails:
+                contacts_list.append({
+                    "Name": name,
+                    "Email / ID": email,
+                    "Role / Position": "Engaged Contact",
+                    "Source": f"Comm ({comm.get('channel', 'Sync')})",
+                    "Last Seen": comm_date
+                })
+                seen_emails.add(email)
+
+    if not contacts_list:
         st.info("No contacts found for this company")
         return
     
-    # Contacts table
-    df_contacts = pd.DataFrame(contacts)
-    st.dataframe(df_contacts, use_container_width=True)
+    # Render premium contact cards
+    st.markdown("#### 👥 All Engaged Contacts")
+    
+    # Sort by Last Seen
+    df_contacts = pd.DataFrame(contacts_list).sort_values("Last Seen", ascending=False)
+    
+    # Use a clean table with highlighting
+    st.dataframe(
+        df_contacts,
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "Email / ID": st.column_config.TextColumn("Email / System ID"),
+            "Last Seen": st.column_config.DateColumn("Latest Activity"),
+            "Source": st.column_config.TextColumn("Discovery Source")
+        }
+    )
+    
+    # Add a contact count metric
+    st.markdown(f"**Total contacts identified:** {len(contacts_list)}")
 
 def show_company_analytics(company_name):
     """Display analytics for specific company"""
@@ -356,18 +467,24 @@ def show_company_analytics(company_name):
     meetings = company_data.get('meetings', [])
     if meetings:
         st.subheader("Meeting Analytics")
+        df_meetings = pd.DataFrame(meetings)
         
-        # Meeting frequency over time
-        meeting_dates = [datetime.fromisoformat(m.get('date', '').replace('Z', '+00:00')) for m in meetings if m.get('date')]
-        if meeting_dates:
-            df_meetings = pd.DataFrame({'date': meeting_dates})
-            df_meetings['month'] = df_meetings['date'].dt.to_period('M')
-            monthly_meetings = df_meetings.groupby('month').size()
+        if not df_meetings.empty and 'date' in df_meetings.columns:
+            # Robustly convert to datetime objects
+            df_meetings['date'] = pd.to_datetime(df_meetings['date'], errors='coerce')
+            df_meetings = df_meetings.dropna(subset=['date'])
             
-            fig = px.line(x=monthly_meetings.index.astype(str), y=monthly_meetings.values, title="Meeting Frequency Over Time")
-            fig.update_xaxes(title="Month")
-            fig.update_yaxes(title="Number of Meetings")
-            st.plotly_chart(fig, use_container_width=True)
+            if not df_meetings.empty:
+                # Meeting frequency over time
+                df_meetings['month'] = df_meetings['date'].dt.to_period('M').astype(str)
+                monthly_meetings = df_meetings.groupby('month').size()
+                
+                fig = px.line(x=monthly_meetings.index, y=monthly_meetings.values, 
+                             title="Meeting Frequency Over Time",
+                             markers=True)
+                fig.update_xaxes(title="Month")
+                fig.update_yaxes(title="Number of Meetings")
+                st.plotly_chart(fig, use_container_width=True)
 
 def show_company_timeline(company_name):
     """Display a unified company timeline across meetings/interactions/communications."""

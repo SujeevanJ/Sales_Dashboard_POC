@@ -1,10 +1,11 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
+from style_utils import create_kpi_card, apply_custom_chart_theme
 
 
 def show_interactions_log(interactions_df):
-    st.subheader("📡 Sales Activity Intelligence Center")
+    st.markdown("### 📡 Activity Intelligence Center")
     st.caption("Unified view: Calls + Emails + Meetings + AI Mapped Interactions")
 
     # ======================
@@ -29,7 +30,7 @@ def show_interactions_log(interactions_df):
     # ======================
     # FILTER BAR
     # ======================
-    col1, col2, col3 = st.columns([2, 1, 1])
+    col1, col2, col3, col4 = st.columns([2, 1, 1, 1])
 
     with col1:
         selected_types = st.multiselect(
@@ -39,14 +40,31 @@ def show_interactions_log(interactions_df):
         )
 
     with col2:
-        show_meetings_only = st.checkbox("Meetings Only")
+        if "Date" in df.columns and not df.empty:
+            min_date = df["Date"].min().date()
+            max_date = df["Date"].max().date()
+            date_range = st.date_input(
+                "Filter by Date",
+                value=(min_date, max_date),
+                min_value=min_date,
+                max_value=max_date
+            )
+        else:
+            date_range = None
 
     with col3:
+        show_meetings_only = st.checkbox("Meetings Only")
+
+    with col4:
         sort_order = st.selectbox("Sort", ["Newest First", "Oldest First"])
 
     # Apply filters
     if selected_types:
         df = df[df["Type"].isin(selected_types)]
+
+    if date_range and len(date_range) == 2:
+        start_date, end_date = date_range
+        df = df[(df["Date"].dt.date >= start_date) & (df["Date"].dt.date <= end_date)]
 
     if show_meetings_only:
         df = df[df["Type"].str.contains("Meeting|Call|Email|Demo", case=False, na=False)]
@@ -62,23 +80,23 @@ def show_interactions_log(interactions_df):
     col1, col2, col3, col4 = st.columns(4)
 
     with col1:
-        st.metric("Total Activities", len(df))
+        create_kpi_card("Total Activities", len(df), icon="📊")
 
     with col2:
-        st.metric("Meetings", len(df[df["Type"].str.contains("Meeting", na=False)]))
+        create_kpi_card("Meetings", len(df[df["Type"].str.contains("Meeting", na=False)]), icon="🤝", color="#8B5CF6")
 
     with col3:
-        st.metric("Emails", len(df[df["Type"].str.contains("Email", na=False)]))
+        create_kpi_card("Emails", len(df[df["Type"].str.contains("Email", na=False)]), icon="✉️", color="#4F46E5")
 
     with col4:
-        st.metric("Calls", len(df[df["Type"].str.contains("Call", na=False)]))
+        create_kpi_card("Calls", len(df[df["Type"].str.contains("Call", na=False)]), icon="📞", color="#10B981")
 
-    st.divider()
+    st.markdown("<br>", unsafe_allow_html=True)
 
     # ======================
     # TABLE VIEW (ENHANCED)
     # ======================
-    st.markdown("### 📋 Activity Feed")
+    st.markdown("#### 📋 Latest Activity Feed")
 
     def format_row(row):
         # clickable meeting link support
@@ -110,7 +128,7 @@ def show_interactions_log(interactions_df):
     # ======================
     # ANALYTICS SECTION
     # ======================
-    st.subheader("📊 Interaction Analytics")
+    st.markdown("#### 📊 Intelligence Analytics")
 
     chart_col1, chart_col2 = st.columns(2)
 
@@ -124,8 +142,9 @@ def show_interactions_log(interactions_df):
             x="Type",
             y="Count",
             color="Type",
-            title="Activity Distribution"
+            template="plotly_white"
         )
+        fig = apply_custom_chart_theme(fig)
         st.plotly_chart(fig, use_container_width=True)
 
     # ---- Timeline ----
@@ -139,18 +158,16 @@ def show_interactions_log(interactions_df):
                 x="Date",
                 y="Count",
                 markers=True,
-                title="Activity Timeline"
+                template="plotly_white"
             )
+            fig = apply_custom_chart_theme(fig)
             st.plotly_chart(fig, use_container_width=True)
-
-    st.divider()
 
     # ======================
     # COMPANY ENGAGEMENT VIEW
     # ======================
-    st.subheader("🏢 Engagement by Company")
-
     if "Account" in df.columns:
+        st.markdown("#### 🏢 Portfolio Engagement Highlights")
         company_activity = df["Account"].value_counts().reset_index()
         company_activity.columns = ["Company", "Activities"]
 
@@ -159,26 +176,26 @@ def show_interactions_log(interactions_df):
             x="Company",
             y="Activities",
             color="Activities",
-            title="Top Active Companies"
+            template="plotly_white"
         )
+        fig = apply_custom_chart_theme(fig)
         st.plotly_chart(fig, use_container_width=True)
 
     # ======================
     # REAL-TIME INSIGHT PANEL
     # ======================
-    st.divider()
-    st.subheader("🧠 AI Activity Insights")
+    st.markdown("#### 🧠 AI Interaction Context")
 
     if len(df) > 0:
         most_active = df["Account"].mode()[0] if "Account" in df.columns else "N/A"
         most_common_type = df["Type"].mode()[0] if "Type" in df.columns else "N/A"
 
-        st.success(f"""
-        🔥 Most Active Company: **{most_active}**  
-        📌 Most Common Activity: **{most_common_type}**
+        st.info(f"""
+        🔥 **Engagement Update:** Current velocity is highest for **{most_active}**  
+        📌 **Channel Focus:** Most communications are happening via **{most_common_type}**
         """)
 
     # ======================
     # FUTURE READY HOOK
     # ======================
-    st.caption("✔ Real-time compatible | ✔ Google Meet ready | ✔ CRM synced | ✔ AI-ready")
+    st.caption("✔ Real-time integrated | ✔ AI-Ready Analytics")

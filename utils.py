@@ -1,13 +1,19 @@
-# utils.py
+import os
 import streamlit as st
 from groq import Groq
+from dotenv import load_dotenv
+
+load_dotenv()
 
 def get_groq_client():
     if "groq_client" not in st.session_state:
-        # Hardcoded API key - replace with your actual key
-        api_key = "gsk_your_actual_api_key_here"
+        api_key = os.getenv("GROQ_API_KEY")
+        if not api_key:
+            st.error("GROQ_API_KEY not found in environment. Please check your .env file.")
+            return None
         st.session_state.groq_client = Groq(api_key=api_key)
     return st.session_state.groq_client
+
 
 def get_ai_suggestion(deal: dict) -> str:
     client = get_groq_client()

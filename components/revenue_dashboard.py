@@ -1,9 +1,10 @@
 # components/revenue_dashboard.py
 import streamlit as st
 import plotly.express as px
+from style_utils import apply_custom_chart_theme
 
 def show_revenue_dashboard(revenue_ts):
-    st.subheader("📈 Revenue Dashboard")
+    st.markdown("### 📈 Revenue Performance")
     
     if revenue_ts.empty:
         st.warning("No revenue data available.")
@@ -16,9 +17,11 @@ def show_revenue_dashboard(revenue_ts):
             revenue_ts, 
             x="Week", 
             y=["Captured_Revenue", "Target_Revenue"],
-            title="Revenue Captured vs Target",
-            barmode='group'
+            title="Revenue vs Target",
+            barmode='group',
+            template="plotly_white"
         )
+        fig = apply_custom_chart_theme(fig)
         st.plotly_chart(fig, use_container_width=True)
 
     with col2:
@@ -26,7 +29,9 @@ def show_revenue_dashboard(revenue_ts):
             revenue_ts, 
             x="Week", 
             y="Captured_Revenue", 
-            title="Cumulative Revenue Trend",
-            markers=True
+            title="Revenue Velocity",
+            markers=True,
+            template="plotly_white"
         )
-        st.plotly_chart(fig2, use_container_width=True)
+        fig2 = apply_custom_chart_theme(fig2)
+        st.plotly_chart(fig2, use_container_width=True)

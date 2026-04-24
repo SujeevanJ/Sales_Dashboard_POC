@@ -11,45 +11,14 @@ from utils import get_ai_suggestion, get_account_brief
 from data_sources.google_calendar_fetcher import sync_calendar_to_company_db
 from company_database import company_db
 
+from style_utils import inject_modern_css, create_kpi_card
+
 st.set_page_config(page_title="Sales Unified View", layout="wide")
-st.markdown(
-    """
-    <style>
-        .stApp {
-            background: linear-gradient(180deg, #f8fbff 0%, #eef5ff 100%);
-        }
-        .main .block-container {
-            padding-top: 1.2rem;
-            max-width: 1250px;
-        }
-        h1, h2, h3 {
-            color: #0f2945;
-        }
-        [data-testid="stMetricValue"] {
-            color: #0f2945;
-        }
-        .stTabs [data-baseweb="tab-list"] {
-            gap: 8px;
-            border-bottom: 1px solid #d9e4f2;
-        }
-        .stTabs [data-baseweb="tab"] {
-            background: #f2f7ff;
-            border-radius: 10px 10px 0 0;
-            padding: 8px 14px;
-        }
-        .stTabs [aria-selected="true"] {
-            background: #dbe9ff;
-        }
-        .stButton > button {
-            border-radius: 10px;
-            border: 1px solid #b8d0f7;
-        }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-st.title("📊 Sales Data Unified View")
-st.caption("Revenue & Pipeline POC | AI-Powered | Multi-CRM Support")
+inject_modern_css()
+
+st.markdown('<div class="main-title">📊 Sales Data Unified View</div>', unsafe_allow_html=True)
+st.markdown('<div style="color: #64748B; margin-bottom: 2rem; font-weight: 500;">Revenue & Pipeline Intelligence | AI-Powered | Multi-CRM Support</div>', unsafe_allow_html=True)
+
 
 # ====================== SIDEBAR ======================
 with st.sidebar:
@@ -210,38 +179,83 @@ st.header("📅 Live Meeting & Logging")
 tab_meet, tab_log = st.tabs(["Create Meeting", "Log Completed Meeting"])
 
 with tab_meet:
-    company_name = st.text_input("Company", value="Acme Corp", key="meet_company")
-    customer_email = st.text_input("Customer Email", value="126003270@sastra.ac.in")
-    rep_email = st.text_input("Your Email", value="sujeevanj05@gmail.com")
+    col_c1, col_c2 = st.columns(2)
+    with col_c1:
+        company_name = st.text_input("Target Company", value="Acme Corp", key="meet_company")
+        customer_email = st.text_input("Customer Email", value="126003270@sastra.ac.in")
+    with col_c2:
+        rep_email = st.text_input("Representative Email", value="sujeevanj05@gmail.com")
+        meeting_summary = st.text_input("Meeting Title", value=f"Sales Demo - {company_name}")
 
-    if st.button("Create Google Meet"):
+    st.markdown("##### 🕒 Schedule Session")
+    col_t1, col_t2, col_t3 = st.columns(3)
+    import datetime as dt_root
+    with col_t1:
+        meet_date = st.date_input("Date", dt_root.date.today())
+    with col_t2:
+        meet_time = st.time_input("Start Time", dt_root.time(10, 0))
+    with col_t3:
+        duration_mins = st.number_input("Duration (minutes)", min_value=15, value=60, step=15)
+
+    if st.button("🚀 Create & Schedule Google Meet", type="primary"):
         from data_sources.google_meet_creator import create_google_meeting
         import datetime
-
-        start = datetime.datetime.utcnow() + datetime.timedelta(minutes=5)
-        end = start + datetime.timedelta(minutes=60)
+        
+        # Combine date and time and add IST offset (+05:30)
+        start_dt = datetime.datetime.combine(meet_date, meet_time)
+        end_dt = start_dt + datetime.timedelta(minutes=duration_mins)
+        
+        # Format as ISO strings with offset
+        start_iso = start_dt.strftime("%Y-%m-%dT%H:%M:%S+05:30")
+        end_iso = end_dt.strftime("%Y-%m-%dT%H:%M:%S+05:30")
         
         attendees = [rep_email, customer_email]
 
-        meeting = create_google_meeting(
-            summary=f"Demo with {company_name}",
-            description="Product Demo",
-            start_time=start.isoformat(),
-            end_time=end.isoformat(),
-            attendees=attendees
-        )
+        with st.spinner("Generating Google Meet link and updating calendar..."):
+            try:
+                meeting = create_google_meeting(
+                    summary=meeting_summary,
+                    description=f"Sales discussion and product demonstration for {company_name}",
+                    start_time=start_iso,
+                    end_time=end_iso,
+                    attendees=attendees
+                )
 
-        company_db.add_meeting(company_name, {
-            "title": f"Demo with {company_name}",
-            "date": meeting["start"],
-            "duration": 60,
-            "meeting_link": meeting["meet_link"],
-            "customer_attendees": [{"email": customer_email}],
-            "our_representatives": [{"email": rep_email}],
-            "meeting_type": "Google Meet"
-        })
+                # Persist to local company_db
+                company_db.add_meeting(company_name, {
+                    "title": meeting_summary,
+                    "date": start_iso,
+                    "duration": duration_mins,
+                    "meeting_link": meeting["meet_link"],
+                    "customer_attendees": [{"email": customer_email, "name": "Customer"}],
+                    "our_representatives": [{"email": rep_email, "name": "Sales Rep"}],
+                    "meeting_type": "Google Meet"
+                })
 
-        st.success(f"Meeting created: {meeting['meet_link']}")
+                st.success(f"✅ Meeting successfully scheduled for {meet_date} at {meet_time}!")
+                
+                # --- NEW: One-Click Email Invite ---
+                subject = f"Meeting Invitation: {meeting_summary}"
+                body = f"Hi,\n\nI've scheduled our meeting. Looking forward to discussing the next steps.\n\nYou can join the Google Meet here: {meeting['meet_link']}\n\nDate: {meet_date}\nTime: {meet_time}\n\nBest regards,"
+                
+                # Encode for URL
+                import urllib.parse
+                safe_subject = urllib.parse.quote(subject)
+                safe_body = urllib.parse.quote(body)
+                
+                # Use Gmail Web link to force opening in browser/Gmail instead of Outlook
+                gmail_link = f"https://mail.google.com/mail/?view=cm&fs=1&to={customer_email}&su={safe_subject}&body={safe_body}"
+                
+                col_res1, col_res2 = st.columns(2)
+                with col_res1:
+                    st.markdown(f"#### 🔗 [Join Meeting]({meeting['meet_link']})")
+                with col_res2:
+                    st.markdown(f"#### 📧 [Send Invite (Gmail)]({gmail_link})")
+                
+                st.caption(f"Invite details saved for: {company_name}")
+                st.balloons()
+            except Exception as e:
+                st.error(f"Failed to create meeting: {str(e)}")
 
 with tab_log:
     log_company = st.text_input("Company Name", value="Acme Corp", key="log_company")
@@ -345,17 +359,50 @@ stage_filter = st.multiselect(
     default=[]  # Don't filter by default to show all data
 )
 
+# New search and value filters
+col_f1, col_f2 = st.columns(2)
+with col_f1:
+    search_query = st.text_input("🔍 Search deals by name or account", placeholder="Type to filter...")
+with col_f2:
+    if deals_df is not None and not deals_df.empty and "Value" in deals_df.columns:
+        min_val = float(deals_df["Value"].min())
+        max_val = float(deals_df["Value"].max())
+        if min_val < max_val:
+            value_range = st.slider("💰 Deal Value Range", min_val, max_val, (min_val, max_val))
+        else:
+            value_range = (min_val, max_val)
+    else:
+        value_range = (0.0, 1000000.0)
+
 # ====================== FILTERING ======================
 if deals_df is None or deals_df.empty:
     filtered_deals = pd.DataFrame()
     st.warning("No deals data received from the selected source.")
 else:
-    st.success(f"Loaded {len(deals_df)} deals from {data_source}")
-    
+    # Basic stage filter
     if stage_filter:
         filtered_deals = deals_df[deals_df["Stage"].isin(stage_filter)].copy()
     else:
         filtered_deals = deals_df.copy()
+    
+    # Apply search filter
+    if search_query:
+        search_query = search_query.lower()
+        query_mask = (
+            filtered_deals["Deal_Name"].astype(str).str.lower().str.contains(search_query) |
+            filtered_deals["Account"].astype(str).str.lower().str.contains(search_query)
+        )
+        filtered_deals = filtered_deals[query_mask]
+    
+    # Apply value range filter
+    if not filtered_deals.empty and "Value" in filtered_deals.columns:
+        filtered_deals["Value"] = pd.to_numeric(filtered_deals["Value"], errors="coerce")
+        filtered_deals = filtered_deals[
+            (filtered_deals["Value"] >= value_range[0]) & 
+            (filtered_deals["Value"] <= value_range[1])
+        ]
+
+    st.success(f"Matched {len(filtered_deals)} deals")
 
 # Safe numeric conversion
 if not filtered_deals.empty:
@@ -368,17 +415,24 @@ if not filtered_deals.empty:
 col1, col2, col3, col4 = st.columns(4)
 with col1:
     total_pipeline = filtered_deals["Value"].sum() if not filtered_deals.empty and "Value" in filtered_deals.columns else 0
-    st.metric("Total Pipeline", f"${total_pipeline:,.0f}")
+    create_kpi_card("Total Pipeline", f"${total_pipeline:,.0f}", icon="💰", color="#4F46E5")
 
 with col2:
-    st.metric("Win Rate", "68%")
+    if not filtered_deals.empty and "Stage" in filtered_deals.columns:
+        won_deals = len(filtered_deals[filtered_deals["Stage"].str.contains("Won", na=False)])
+        total_deals = len(filtered_deals)
+        win_rate = (won_deals / total_deals * 100) if total_deals > 0 else 0
+        create_kpi_card("Win Rate", f"{win_rate:.1f}%", icon="📈", color="#10B981")
+    else:
+        create_kpi_card("Win Rate", "0%", icon="📈", color="#10B981")
 
 with col3:
-    st.metric("Active Deals", len(filtered_deals))
+    create_kpi_card("Active Deals", len(filtered_deals), icon="🤝", color="#F59E0B")
 
 with col4:
     avg_engagement = filtered_deals["Engagement_Score"].mean() if not filtered_deals.empty and "Engagement_Score" in filtered_deals.columns else 0
-    st.metric("Avg Engagement", f"{avg_engagement:.0f}%")
+    create_kpi_card("Avg Engagement", f"{avg_engagement:.0f}%", delta="-1.2%", icon="🔥", color="#EF4444")
+
 
 st.divider()
 
@@ -394,6 +448,19 @@ if view_mode == "Company-Centric View":
         show_company_tabs(selected_company)
 else:
     # Traditional view (existing functionality)
+    # ====================== EXPORT & ACTIONS ======================
+    exp_col1, exp_col2 = st.columns([1, 4])
+    with exp_col1:
+        if not filtered_deals.empty:
+            csv = filtered_deals.to_csv(index=False).encode('utf-8')
+            st.download_button(
+                label="📥 Export Deals to CSV",
+                data=csv,
+                file_name="filtered_deals.csv",
+                mime="text/csv",
+                help="Download the currently filtered deals as a CSV file"
+            )
+    
     # ====================== TABS ======================
     tab1, tab2, tab3, tab4, tab5 = st.tabs(["Pipeline Board", "Revenue Dashboard", "Account Board", "Interactions", "AI Insights"])
 
@@ -421,7 +488,7 @@ else:
         show_revenue_dashboard(revenue_ts)
 
     with tab3:
-        show_account_board(accounts_df)
+        show_account_board(accounts_df, interactions_df)
 
         st.subheader("AI Account Brief")
         if not accounts_df.empty:

@@ -1,10 +1,14 @@
 # populate_pipedrive_sample_data.py
 import requests
 import random
+import os
 from datetime import datetime, timedelta
+from dotenv import load_dotenv
+
+load_dotenv()
 
 # ========================= CONFIG =========================
-API_TOKEN = "76a09664bcd87f484744f833fc6aaca2f2e9f38d"   # ← Replace with your real token
+API_TOKEN = os.getenv("PIPEDRIVE_API_TOKEN")
 BASE_URL = "https://api.pipedrive.com/v1"
 # =========================================================
 
@@ -65,8 +69,10 @@ def create_deal(title, value, org_id, stage_id):
 def main():
     print("🚀 Populating sample data into Pipedrive...\n")
     
-    if "YOUR_PIPEDRIVE_API_TOKEN_HERE" in API_TOKEN:
-        print("❌ Please replace API_TOKEN with your actual token!")
+    if not API_TOKEN:
+        print("❌ PIPEDRIVE_API_TOKEN not found in environment variables!")
+        print("Please add it to your .env file:")
+        print("PIPEDRIVE_API_TOKEN=your_actual_token_here")
         return
 
     # Step 1: Get real stage IDs from your account

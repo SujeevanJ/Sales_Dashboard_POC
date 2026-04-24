@@ -1,10 +1,16 @@
 # components/ai_insights_dashboard.py
 import streamlit as st
+import os
+from dotenv import load_dotenv
+load_dotenv()
+
 import plotly.express as px
 import plotly.graph_objects as go
 from datetime import datetime, timedelta
 import pandas as pd
 from agents.sales_analyst_agent import SalesAnalystAgent
+from style_utils import create_kpi_card, apply_custom_chart_theme
+
 
 def show_ai_insights_dashboard(deals_df, accounts_df, interactions_df):
     """
@@ -12,12 +18,17 @@ def show_ai_insights_dashboard(deals_df, accounts_df, interactions_df):
     """
     st.subheader("AI Sales Intelligence")
     
-    # Initialize AI agent with hardcoded API key
+    # Initialize AI agent with environment API key
     try:
-        ai_agent = SalesAnalystAgent("gsk_your_actual_api_key_here")
+        api_key = os.getenv("GROQ_API_KEY")
+        if not api_key:
+            st.error("GROQ_API_KEY not found in environment.")
+            return
+        ai_agent = SalesAnalystAgent(api_key)
     except Exception as e:
         st.error(f"Error initializing AI agent: {str(e)}")
         return
+
     
     # Create tabs for different AI features
     tab1, tab2, tab3, tab4 = st.tabs(["Pipeline Health", "At-Risk Deals", "Weekly Report", "Deal Assistant"])
@@ -52,20 +63,17 @@ def show_pipeline_health_analysis(ai_agent, deals_df):
         col1, col2, col3, col4 = st.columns(4)
         
         with col1:
-            st.metric(
-                "Pipeline Health Score",
-                f"{analysis['pipeline_health_score']}/100",
-                delta=None
-            )
+            create_kpi_card("Health Score", f"{analysis['pipeline_health_score']}/100", icon="🌡️")
         
         with col2:
-            st.metric("Total Deals", analysis["metrics"]["total_deals"])
+            create_kpi_card("Total Deals", analysis["metrics"]["total_deals"], icon="🤝", color="#F59E0B")
         
         with col3:
-            st.metric("Pipeline Value", f"${analysis['metrics']['total_value']:,.0f}")
+            create_kpi_card("Pipeline Value", f"${analysis['metrics']['total_value']:,.0f}", icon="💰", color="#10B981")
         
         with col4:
-            st.metric("Avg Deal Size", f"${analysis['metrics']['average_deal_size']:,.0f}")
+            create_kpi_card("Avg Deal Size", f"${analysis['metrics']['average_deal_size']:,.0f}", icon="💎", color="#8B5CF6")
+
         
         # AI Insights
         if analysis["insights"]:
@@ -102,7 +110,9 @@ def show_pipeline_health_analysis(ai_agent, deals_df):
                 }
             }
         ))
+        fig = apply_custom_chart_theme(fig)
         st.plotly_chart(fig, use_container_width=True)
+
 
 def show_at_risk_deals_analysis(ai_agent, deals_df, interactions_df):
     """
@@ -197,16 +207,17 @@ def show_weekly_report(ai_agent, deals_df, accounts_df, interactions_df):
         col1, col2, col3, col4 = st.columns(4)
         
         with col1:
-            st.metric("Pipeline Value", f"${report['key_metrics']['total_pipeline_value']:,.0f}")
+            create_kpi_card("Pipeline Value", f"${report['key_metrics']['total_pipeline_value']:,.0f}", icon="💰", color="#10B981")
         
         with col2:
-            st.metric("Active Deals", report['key_metrics']['active_deals'])
+            create_kpi_card("Active Deals", report['key_metrics']['active_deals'], icon="🤝", color="#F59E0B")
         
         with col3:
-            st.metric("Avg Deal Size", f"${report['key_metrics']['average_deal_size']:,.0f}")
+            create_kpi_card("Avg Deal Size", f"${report['key_metrics']['average_deal_size']:,.0f}", icon="💎", color="#8B5CF6")
         
         with col4:
-            st.metric("Conversion Rate", f"{report['key_metrics']['conversion_rate']:.1%}")
+            create_kpi_card("Conversion Rate", f"{report['key_metrics']['conversion_rate']:.1%}", icon="🎯", color="#9333EA")
+
         
         # Trend Analysis
         st.markdown("#### Trend Analysis")
@@ -258,20 +269,21 @@ def show_deal_assistant(ai_agent, deals_df):
         deal_data = deals_df[deals_df["Deal_Name"] == selected_deal_name].iloc[0].to_dict()
         
         # Display deal overview
-        st.markdown("#### Deal Overview")
-        col1, col2, col3 = st.columns(3)
+        st.markdown("#### Deal Intelligence Overview")
+        col1, col2, col3, col4 = st.columns(4)
         
         with col1:
-            st.write(f"**Account:** {deal_data.get('Account', 'N/A')}")
-            st.write(f"**Value:** ${deal_data.get('Value', 0):,.0f}")
+            create_kpi_card("Value", f"${deal_data.get('Value', 0):,.0f}", icon="💰")
         
         with col2:
-            st.write(f"**Stage:** {deal_data.get('Stage', 'N/A')}")
-            st.write(f"**Engagement:** {deal_data.get('Engagement_Score', 0)}%")
+            create_kpi_card("Engagement", f"{deal_data.get('Engagement_Score', 0)}%", icon="🔥", color="#EF4444")
         
         with col3:
-            st.write(f"**Health:** {deal_data.get('Health', 'N/A')}")
-            st.write(f"**Last Activity:** {deal_data.get('Last_Activity', 'N/A')}")
+            create_kpi_card("Health", deal_data.get('Health', 'N/A'), icon="🌡️", color="#10B981")
+            
+        with col4:
+            create_kpi_card("Last Activity", deal_data.get('Last_Activity', 'N/A'), icon="📅", color="#64748B")
+
         
         # Get AI suggestions
         if st.button("Get AI Recommendations", type="primary"):
